@@ -8,8 +8,9 @@
         </div>
         <div class="list-right">
           <p class="name">{{item.user.name}}</p>
-          <span class="time">{{item.messages[item.messages.length-1].date | time}}</span>
-          <p class="lastmsg">{{item.messages[item.messages.length-1].content}}</p>
+          <span class="time" v-if="item.messages.length">{{item.messages[item.messages.length-1].date | time}}</span>
+          <p class="lastmsg" v-if="item.messages.length">{{item.messages[item.messages.length-1].content}}</p>
+          <p class="lastmsg" v-else>暂无消息</p>
         </div>
       </li>
     </ul>

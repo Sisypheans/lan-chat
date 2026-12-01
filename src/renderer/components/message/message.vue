@@ -1,18 +1,19 @@
 <template>
   <div class="message">
-    <header class="header">
-      <div class="friendname">{{selectedChat.user.name}}</div>
-    </header>
     <div class="message-wrapper" ref="list">
       <ul v-if="selectedChat">
-        <li v-for="item in selectedChat.messages" class="message-item">
-          <div class="time">
-            <span>{{item.date | time}}</span>
+        <li v-for="(item, index) in selectedChat.messages" class="message-item">
+          <div class="time" v-if="showTime(index)">
+            <span>{{item.senderId ? item.senderId.slice(0, 8) + ' · ' : ''}}{{item.date | time}}</span>
           </div>
           <div class="message-main" :class="{ self: item.self }"> <!--判断是否是自己-->
             <img class="avatar" width="36" height="36" :src="item.self ? user.img : selectedChat.user.img" />
             <div class="content">
-              <div class="text" v-html="replaceFace(item.content)"></div>
+              <div class="text" v-if="!item.file" v-html="replaceFace(item.content)"></div>
+              <div class="file-card" v-else @click="download(item.file)">
+                <div class="file-name">{{item.file.name}}</div>
+                <div class="file-size">{{item.file.size | size}} · 点击下载</div>
+              </div>
             </div>
           </div>
         </li>
@@ -23,6 +24,7 @@
 
 <script>
   import { mapGetters, mapState } from 'vuex'
+  import { ipcRenderer } from 'electron'
 
   export default {
     computed: {
@@ -46,6 +48,23 @@
       }
     },
     methods: {
+      // 5-minute window: only show a time label when the gap from the previous
+      // message reaches the threshold, or when the sender changes (a new
+      // sender needs their id shown, otherwise it would be hidden by grouping).
+      showTime(index) {
+        const messages = this.selectedChat.messages
+        if (index === 0) return true
+        const current = messages[index]
+        const previous = messages[index - 1]
+        if ((current.senderId || '') !== (previous.senderId || '')) return true
+        const currentTime = new Date(current.date).getTime()
+        const previousTime = new Date(previous.date).getTime()
+        if (isNaN(currentTime) || isNaN(previousTime)) return true
+        return (currentTime - previousTime) >= 5 * 60 * 1000
+      },
+      download(file) {
+        ipcRenderer.invoke('start-download', { downloadUrL: file.url })
+      },
       //  在发送信息之后，将输入的内容中属于表情的部分替换成emoji图片标签
       //  再经过v-html 渲染成真正的图片
       replaceFace(con) {
@@ -60,6 +79,12 @@
       }
     },
     filters: {
+      size(bytes) {
+        if (!bytes && bytes !== 0) return ''
+        if (bytes < 1024) return bytes + ' B'
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+        return (bytes / 1024 / 1024).toFixed(1) + ' MB'
+      },
       // 将日期过滤为 hour:minutes
       time(date) {
         if (typeof date === 'string') {
@@ -79,20 +104,13 @@
    .message
       width: 100%
       height: 70%
-      .header
-        height: 13%
-        padding: 20px 0 0 30px
-        box-sizing: border-box
-        border-bottom: 1px solid #e7e7e7
-        .friendname
-          font-size: 18px
+      background: #fff
       .message-wrapper
-        min-height: 87%
-        max-height: 87%
+        min-height: 100%
+        max-height: 100%
         padding: 10px 15px
         box-sizing: border-box
         overflow-y: auto
-        border-bottom: 1px solid #e7e7e7
         .message-item
           margin-bottom: 15px
         .time
@@ -125,6 +143,15 @@
             word-break: break-all
             background-color: #fafafa
             border-radius: 4px
+            .file-card
+              cursor: pointer
+              min-width: 160px
+              .file-name
+                font-size: 14px
+                color: #1aad19
+              .file-size
+                font-size: 12px
+                color: #999
             &:before
               content: " "
               position: absolute

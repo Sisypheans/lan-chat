@@ -1,7 +1,21 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
+import fs from 'fs'
+import path from 'path'
+import crypto from 'crypto'
+import { getLanAddress } from './networkService'
 import Server from '../server/index'
 import Client from '../server/multicast'
+import { getShareDir } from '../server/server'
 import { winURL } from '../config/StaticPath'
+
+function randomId () {
+  return crypto.randomBytes(8).toString('hex')
+}
+
+function sendErrorBox (error) {
+  const message = error && error.message ? error.message : String(error)
+  dialog.showErrorBox('错误', message)
+}
 
 export default {
   Mainfunc (mainWindow, IsUseSysTitle) {
@@ -55,10 +69,54 @@ export default {
       try {
         Client.sendMsg(arg)
       } catch (error) {
-        dialog.showErrorBox(
-          '错误',
-          error
-        )
+        sendErrorBox(error)
+      }
+    })
+    ipcMain.handle('share-file', async () => {
+      try {
+        const result = await dialog.showOpenDialog(mainWindow, {
+          title: '选择要发送的文件',
+          properties: ['openFile', 'multiSelections']
+        })
+        if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+          return null
+        }
+        const port = global.fileServerPort
+        if (!port) throw new Error('内置文件服务尚未启动，请稍后再试。')
+        const host = getLanAddress()
+        if (!host) throw new Error('未找到可用的局域网网卡，请检查网络连接后重试。')
+        const shareDir = getShareDir()
+        const files = []
+        for (const source of result.filePaths) {
+          const id = randomId()
+          const name = path.basename(source)
+          const size = fs.statSync(source).size
+          fs.copyFileSync(source, path.join(shareDir, id))
+          const url = `http://${host}:${port}/share/${id}?name=${encodeURIComponent(name)}`
+          files.push({ id, name, size, url })
+          Client.sendMsg({ type: 'file', file: { id, name, size, url } })
+        }
+        return files
+      } catch (error) {
+        sendErrorBox(error)
+        return null
+      }
+    })
+    ipcMain.handle('clean-share', () => {
+      try {
+        const shareDir = getShareDir()
+        let count = 0
+        for (const name of fs.readdirSync(shareDir)) {
+          const target = path.join(shareDir, name)
+          if (fs.statSync(target).isFile()) {
+            fs.unlinkSync(target)
+            count++
+          }
+        }
+        return count
+      } catch (error) {
+        sendErrorBox(error)
+        return 0
       }
     })
     // ipcMain.on('receive-msg', (event) => {

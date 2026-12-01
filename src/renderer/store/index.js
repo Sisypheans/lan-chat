@@ -18,6 +18,15 @@ const state = {
   // 对话好友列表
   chatlist: [
     {
+      id: 0,
+      user: {
+        name: '局域网群聊',
+        img: 'static/images/vue.jpg'
+      },
+      messages: [],
+      index: 0
+    },
+    {
       id: 1,
       user: {
         name: '妈咪',
@@ -220,7 +229,7 @@ const state = {
     { file: '160.gif', code: '/:coffee', title: '咖啡', reg: /\/:coffee/g }
   ],
   // 得知当前选择的是哪个对话
-  selectId: 1,
+  selectId: 0,
   // 得知当前选择的是哪个好友
   selectFriendId: 0
 }
@@ -230,7 +239,20 @@ const mutations = {
   initData(state) {
     let data = localStorage.getItem('vue-chat');
     if (data) {
-      state.chatlist = JSON.parse(data);
+      try {
+        const saved = JSON.parse(data);
+        if (Array.isArray(saved)) {
+          const group = state.chatlist.find(s => s.id === 0);
+          const savedGroup = saved.find(s => s.id === 0);
+          if (group && savedGroup && Array.isArray(savedGroup.messages)) {
+            group.messages = savedGroup.messages;
+          }
+          state.chatlist = saved.filter(s => s.id !== 0);
+          if (group) state.chatlist.unshift(group);
+        }
+      } catch (error) {
+        console.log('restore chatlist failed', error);
+      }
     }
   },
   // 获取搜索值
@@ -266,6 +288,32 @@ const mutations = {
           self: false
         });
       }, 500)
+    }
+  },
+
+  // 收到组播消息，写入群聊会话
+  receiveMessage(state, data) {
+    const group = state.chatlist.find(session => session.id === 0);
+    if (!group) return;
+    group.messages.push({
+      content: data.msg || '',
+      date: new Date(data.ctime || Date.now()),
+      self: false,
+      senderId: data.senderId,
+      file: data.file || null
+    });
+  },
+  // 本地发送文件后，写入群聊会话
+  sendFileMessage(state, files) {
+    const group = state.chatlist.find(session => session.id === 0);
+    if (!group) return;
+    for (const file of files) {
+      group.messages.push({
+        content: file.name,
+        date: new Date(),
+        self: true,
+        file: file
+      });
     }
   },
 
@@ -338,7 +386,9 @@ const actions = {
   sendMessage: ({ commit }, msg) => commit('sendMessage', msg),
   send: ({ commit }) => commit('send'),
   initData: ({ commit }) => commit('initData'),
-  m_show: ({ commit }, value) => commit('m_show', value)
+  m_show: ({ commit }, value) => commit('m_show', value),
+  receiveMessage: ({ commit }, data) => commit('receiveMessage', data),
+  sendFileMessage: ({ commit }, files) => commit('sendFileMessage', files)
 }
 const store = new Vuex.Store({
   state,

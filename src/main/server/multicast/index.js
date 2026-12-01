@@ -1,96 +1,120 @@
+/* eslint-disable no-console */
 import config from '@config'
-import IP from 'ip'
-// const {ipcMain} = require('electron')
-import window from '../../services/windowManager'
-
-const dgram = require('dgram');
-var client = dgram.createSocket('udp4');
+import { getLanAddress } from '../../services/networkService'
+import path from 'path'
+import fs from 'fs'
+import crypto from 'crypto'
+import { app } from 'electron'
+const dgram = require('dgram')
+var client = dgram.createSocket('udp4')
 var NeDB = require('nedb')
 var db = new NeDB({
-    filename: './data.db',
-    autoload: true,
+  filename: './data.db',
+  autoload: true,
 })
 
+const seen = new Set()
+const SEEN_LIMIT = 500
 
-client.on('close', ()=>{
-    console.log('client closed');
-});
+function randomId () {
+  return crypto.randomBytes(8).toString('hex')
+}
 
-client.on('error', (err) =>{
-    console.log('client error' + err);
-});
+function getSenderId () {
+  const dir = app.getPath('userData')
+  const file = path.join(dir, 'identity.json')
+  try {
+    if (fs.existsSync(file)) {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+      if (saved && saved.id) return saved.id
+    }
+  } catch (error) {
+    console.log('read identity failed:', error)
+  }
+  const id = randomId()
+  try {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(file, JSON.stringify({ id }))
+  } catch (error) {
+    console.log('save identity failed:', error)
+  }
+  return id
+}
 
-client.on('listening', ()=>{
-    console.log('client listening...');
-    client.setBroadcast(true);
-    client.setMulticastTTL(128);
-    client.addMembership(config.multicastIp);
-});
+let senderId = null
+
+function currentSenderId () {
+  if (!senderId) senderId = getSenderId()
+  return senderId
+}
+
+client.on('close', () => {
+  console.log('client closed')
+})
+
+client.on('error', (err) => {
+  console.log('client error' + err)
+})
+
+client.on('listening', () => {
+  console.log('client listening...')
+  client.setBroadcast(true)
+  client.setMulticastTTL(128)
+  client.addMembership(config.multicastIp)
+})
 
 client.on('message', (msg, rinfo) => {
-    console.log(`receive server message from ${rinfo.address}: ${rinfo.port}: ${msg}`);
+  let data
+  try {
+    data = JSON.parse(msg.toString())
+  } catch (error) {
+    console.log('drop malformed message from ' + rinfo.address)
+    return
+  }
 
-    console.log('msg:' + JSON.stringify(msg));
-    console.log('rinfo:' + JSON.stringify(rinfo));
+  if (data.senderId === currentSenderId()) return
+  if (!data.msgId) return
+  if (seen.has(data.msgId)) return
+  seen.add(data.msgId)
+  if (seen.size > SEEN_LIMIT) {
+    const oldest = seen.values().next().value
+    seen.delete(oldest)
+  }
 
-    if (rinfo.address == IP.address()) {
-        console.log('its me')
-        return
-    }
+  console.log(`receive message from ${rinfo.address}: ${msg}`)
 
-    db.insert(JSON.parse(msg), function(err, doc) {
-        console.log('insert:', doc)
-    })
-    
-    global.wc.send('receive-msg', JSON.parse(msg).msg);
-    // ipcMain.on('asynchronous-message', function(event, arg) {
-    //     console.log(arg)
-    //     // event.sender.send('asynchronous-message', JSON.parse(msg))
-    //     event.returnValue = msg;
-    // });
-    // console.log(ipcMain)
-    // db.find({}).sort({ctime: -1, _id: 1}).limit(1).exec(function (err, docs) {
-    //     var preId = docs[0].preId;
-    // });
-    // if (preId != message.data.preId) {
-    //     对比()
-    // } else {
-    //     db.insert(message.data, function(err, doc) {
-    //         console.log('insert:', doc)
-    //     })
-    // }
+  db.insert(data, (err, doc) => {
+    if (err) console.log('insert failed:', err)
+  })
+
+  if (global.wc && !global.wc.isDestroyed()) {
+    global.wc.send('receive-msg', data)
+  }
 })
 
-client.bind(config.multicastPort);  // 监听组播数据的端口
+client.bind(config.multicastPort)
 
 export default {
-    sendMsg (message) {
-        console.log('message:'+message)
-        var preId = null;
-        db.find({}).sort({ctime: -1, _id: 1}).limit(1).exec(function (err, docs) {
-            console.log('docs:' + JSON.stringify(docs));
-            preId = docs[0]._id;
+  getSenderId () {
+    return currentSenderId()
+  },
 
-        })
-        console.log('preId'+preId)
-        // if (!preId) preId = null;
-        var time = (new Date()).getTime()
-        var data = {
-            "preId":preId,
-            "ip":IP.address(),
-            "mac":"mac",
-            "msg":message,
-            "type":"0",
-            "ctime":time
-        }
-
-        console.log('data:' + JSON.stringify(data));
-
-        db.insert(data, function(err, doc) {
-            console.log('insert:', doc)
-        })
-
-        client.send(JSON.stringify(data), config.multicastPort, config.multicastIp)
+  sendMsg (payload) {
+    const data = {
+      msgId: randomId(),
+      senderId: currentSenderId(),
+      ip: getLanAddress() || '',
+      msg: typeof payload === 'string' ? payload : (payload.msg || ''),
+      type: typeof payload === 'object' && payload.type ? payload.type : 'text',
+      ctime: Date.now(),
     }
-  }
-  
+    if (typeof payload === 'object' && payload.file) {
+      data.file = payload.file
+    }
+    console.log('send message: ' + JSON.stringify(data))
+    db.insert(data, (err, doc) => {
+      if (err) console.log('insert failed:', err)
+    })
+    client.send(JSON.stringify(data), config.multicastPort, config.multicastIp)
+  },
+}

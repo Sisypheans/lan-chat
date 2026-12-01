@@ -1,19 +1,38 @@
+# ---- OS ----
 .DS_Store
+Thumbs.db
+
+# ---- Dependencies ----
 node_modules/
+
+# ---- Build output ----
 /dist/
 build/win-unpacked/
 build/win-ia32-unpacked/
-npm-debug.log*
-package-lock.json
+build/*.exe
+build/*.blockmap
+build/latest.yml
+build/builder-debug.yml
+build/builder-effective-config.yaml
 
-# Editor directories and files
-.idea
-.vscode
+# ---- Runtime data ----
+data.db
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---- Editor / IDE ----
+.idea/
+.vscode/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
-electron-vue-template-ts.7z
-server/client/lan-chat Setup 0.0.1.exe
-build/builder-effective-config.yaml
-data.db
+
+# ---- Local tooling / agent data ----
+.workbuddy/
+*.7z
+
+# ---- Local test artifacts ----
+icon-candidates/

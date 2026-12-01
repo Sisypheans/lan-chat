@@ -1,9 +1,5 @@
 <template>
   <div class="content">
-    <div class="msglist">
-      <search></search>
-      <chatlist></chatlist>
-    </div>
     <div class="chatbox">
       <message></message>
       <v-text></v-text>
@@ -12,15 +8,11 @@
 </template>
 
 <script>
-import search from '@/components/search/search'
-import chatlist from '@/components/chatlist/chatlist'
 import message from '@/components/message/message'
 import vText from '@/components/text/text'
-import { ipcRenderer,shell } from "electron";
+import { ipcRenderer } from "electron";
 export default {
   components: {
-    search,
-    chatlist,
     message,
     vText
   },
@@ -41,9 +33,6 @@ export default {
 .content
   display: flex
   height : 100%
-  .msglist
-    width: 250px
-    background: rgb(230,230,230)
   .chatbox
     flex: 1
     height: 100%

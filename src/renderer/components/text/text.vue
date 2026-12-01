@@ -1,28 +1,32 @@
 <!-- 文本输入框 -->
 <template>
   <div class="text">
-    <div class="emoji">
-      <i class="icon iconfont icon-look" @click="showEmoji = !showEmoji"></i>
-      <transition name="showbox">
-        <div class="emojiBox" v-show="showEmoji">
-          <li v-for="(item, index) in emojis">
-            <img
-              :src="'static/emoji/' + item.file"
-              :data="item.code"
-              @click="content += item.code"
-            />
-          </li>
+    <div class="composer">
+      <textarea
+        ref="text"
+        v-model="content"
+        @keyup="onKeyup"
+      ></textarea>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <button class="icon-btn" type="button" title="发送文件" @click="sendFile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn" type="button" title="清理共享" @click="cleanShare">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h16"></path>
+              <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+              <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"></path>
+              <path d="M10 11v6M14 11v6"></path>
+            </svg>
+          </button>
         </div>
-      </transition>
-    </div>
-    <textarea
-      ref="text"
-      v-model="content"
-      @keyup="onKeyup"
-      @click="showEmoji = false"
-    ></textarea>
-    <div class="send" @click="send">
-      <span>发送(Ent)</span>
+        <div class="send" @click="send">
+          <span>发送</span>
+        </div>
+      </div>
     </div>
     <transition name="appear">
       <div class="warn" v-show="warn">
@@ -42,21 +46,18 @@ export default {
       reply: "未找到",
       frequency: 0,
       warn: false,
-      showEmoji: false,
     };
   },
   created() {
     ipcRenderer.on("receive-msg", (event, arg) => {
-      var msg = {
-        self: false,
-        img: 'static/images/mother.jpg',
-        content: arg,
-      };
-      this.$store.dispatch("sendMessage", msg);
+      this.$store.dispatch("receiveMessage", arg);
+      if (this.$route.path !== "/chat") {
+        this.$router.push({ path: "/chat" });
+      }
     });
   },
   computed: {
-    ...mapState(["selectId", "emojis"]),
+    ...mapState(["selectId"]),
     ...mapGetters(["selectedChat"]),
   },
   methods: {
@@ -65,6 +66,19 @@ export default {
       if (e.keyCode === 13) {
         this.send();
       }
+    },
+    async sendFile() {
+      const files = await ipcRenderer.invoke("share-file");
+      if (files && files.length) {
+        this.$store.dispatch("sendFileMessage", files);
+      }
+    },
+    async cleanShare() {
+      const count = await ipcRenderer.invoke("clean-share");
+      this.$message({
+        type: "success",
+        message: `已清理 ${count} 个共享文件`,
+      });
     },
     // 点击发送按钮发送信息
     send() {
@@ -125,85 +139,98 @@ export default {
 .text {
   position: relative;
   height: 30%;
+  box-sizing: border-box;
+  padding: 12px 20px 40px;
   background: #fff;
 
-  .emoji {
+  .composer {
     position: relative;
-    width: 100%;
-    height: 40px;
-    line-height: 40px;
-    font-size: 12px;
-    padding: 0 30px;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
     box-sizing: border-box;
-    color: #7c7c7c;
+    border: 1px solid #e2e2e2;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
 
-    .icon-look {
-      cursor: pointer;
-
-      &:hover {
-        color: #1aad19;
-      }
+    textarea {
+      flex: 1;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 14px 16px;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      font-family: 'Microsoft YaHei';
+      font-size: 14px;
+      line-height: 1.5;
     }
 
-    .emojiBox {
-      position: absolute;
+    .toolbar {
       display: flex;
-      flex-wrap: wrap;
-      top: -300px;
-      left: 0px;
-      width: 300px;
-      padding: 5px;
-      background-color: #fff;
-      border: 1px solid #d1d1d1;
-      border-radius: 2px;
-      box-shadow: 0 1px 2px 1px #d1d1d1;
+      align-items: center;
+      justify-content: space-between;
+      height: 44px;
+      padding: 0 14px 8px;
+      box-sizing: border-box;
 
-      &.showbox-enter-active, &.showbox-leave-active {
-        transition: all 0.5s;
+      .toolbar-left {
+        display: flex;
+        align-items: center;
+
+        .icon-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          margin-right: 20px;
+          padding: 0;
+          border: none;
+          background: transparent;
+          color: #7c7c7c;
+          cursor: pointer;
+
+          svg {
+            display: block;
+            width: 22px;
+            height: 22px;
+          }
+
+          &:hover {
+            color: #129611;
+          }
+        }
       }
 
-      &.showbox-enter, &.showbox-leave-active {
-        opacity: 0;
+      .send {
+        width: 68px;
+        height: 28px;
+        line-height: 26px;
+        box-sizing: border-box;
+        text-align: center;
+        border: 1px solid #e5e5e5;
+        border-radius: 3px;
+        background: #f5f5f5;
+        font-size: 14px;
+        color: #7c7c7c;
+        cursor: pointer;
+
+        &:hover {
+          background: rgb(18, 150, 17);
+          border-color: rgb(18, 150, 17);
+          color: #fff;
+        }
       }
-    }
-  }
-
-  textarea {
-    box-sizing: border-box;
-    padding: 0 30px;
-    height: 110px;
-    width: 100%;
-    border: none;
-    outline: none;
-    font-family: 'Micrsofot Yahei';
-    resize: none;
-  }
-
-  .send {
-    position: absolute;
-    bottom: 30px;
-    right: 30px;
-    width: 75px;
-    height: 28px;
-    line-height: 28px;
-    box-sizing: border-box;
-    text-align: center;
-    border: 1px solid #e5e5e5;
-    border-radius: 3px;
-    background: #f5f5f5;
-    font-size: 14px;
-    color: #7c7c7c;
-
-    &:hover {
-      background: rgb(18, 150, 17);
-      color: #fff;
     }
   }
 
   .warn {
     position: absolute;
-    bottom: 70px;
-    right: 10px;
+    bottom: 90px;
+    right: 30px;
     width: 110px;
     height: 30px;
     line-height: 30px;
