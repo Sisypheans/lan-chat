@@ -1,7 +1,5 @@
 'use strict'
 
-process.env.BABEL_ENV = 'main'
-
 const path = require('path')
 const { dependencies } = require('../package.json')
 const webpack = require('webpack')
@@ -16,13 +14,17 @@ let mainConfig = {
     main: path.join(__dirname, '../src/main/index.js')
   },
   externals: [
+    'electron',
     ...Object.keys(dependencies || {})
   ],
   module: {
     rules: [
       {
         test: /\.js$/,
-        loader: 'esbuild-loader'
+        loader: 'esbuild-loader',
+        options: {
+          target: 'es2022'
+        }
       },
       {
         test: /\.node$/,
@@ -31,8 +33,8 @@ let mainConfig = {
     ]
   },
   node: {
-    __dirname: process.env.NODE_ENV !== 'production',
-    __filename: process.env.NODE_ENV !== 'production'
+    __dirname: false,
+    __filename: false
   },
   output: {
     filename: '[name].js',
@@ -51,6 +53,9 @@ let mainConfig = {
     extensions: ['.js', '.json', '.node']
   },
   target: 'electron-main',
+  performance: {
+    hints: false
+  }
 }
 
 /**

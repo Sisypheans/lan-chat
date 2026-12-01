@@ -2,13 +2,10 @@ import express from 'express'
 import path from 'path'
 import fs from 'fs'
 import { app as electronApp } from 'electron'
+import { getDb, saveMessage } from '../services/chatDb'
 const app = express()
-var NeDB = require('nedb')
 
-var db = new NeDB({
-  filename: './data.db',
-  autoload: true,
-})
+var db = getDb()
 
 let shareDir = null
 
@@ -53,16 +50,13 @@ app.post('/data', (req, res) => {
 
 
 function insert(d) {
-  var time = (new Date()).getTime();
-  db.insert({
+  saveMessage({
     "preId":d.preId,
     "ip":d.ip,
     "mac":d.mac,
     "msg":d.msg,
     "type":"0",
-    "ctime":time
-  }, function(err, doc) {
-      console.log('insert:', doc)
+    "ctime":(new Date()).getTime()
   })
 }
 

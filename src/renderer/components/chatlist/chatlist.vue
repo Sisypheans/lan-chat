@@ -8,7 +8,7 @@
         </div>
         <div class="list-right">
           <p class="name">{{item.user.name}}</p>
-          <span class="time" v-if="item.messages.length">{{item.messages[item.messages.length-1].date | time}}</span>
+          <span class="time" v-if="item.messages.length">{{ time(item.messages[item.messages.length-1].date) }}</span>
           <p class="lastmsg" v-if="item.messages.length">{{item.messages[item.messages.length-1].content}}</p>
           <p class="lastmsg" v-else>暂无消息</p>
         </div>
@@ -18,22 +18,19 @@
 </template>
 
 <script>
-import { mapState, mapActions, mapGetters } from 'vuex'
+import { mapState, mapActions } from 'pinia'
+import { useChatStore } from '@/store'
 export default {
   computed: {
-    ...mapState([
-      'selectId'
-    ]),
-    ...mapGetters([
+    ...mapState(useChatStore, [
+      'selectId',
       'searchedChatlist'
     ])
   },
   methods: {
-    ...mapActions([
+    ...mapActions(useChatStore, [
       'selectSession',
-    ])
-  },
-  filters: {
+    ]),
     // 将日期过滤为 hour:minutes
     time(date) {
       if (typeof date === 'string') {

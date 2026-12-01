@@ -1,20 +1,19 @@
-import Vue from 'vue'
+import { createApp } from 'vue'
+import { createPinia } from 'pinia'
+import { ElMessage } from 'element-plus'
+import 'element-plus/theme-chalk/el-message.css'
 
-import App from './App'
+import App from './App.vue'
 import router from './router'
-import store from './store'
-import {ElementUI, Message} from 'element-ui'
-import 'element-ui/lib/theme-chalk/index.css'
 
-Vue.config.productionTip = false
-Vue.prototype.$message = Message
-/* eslint-disable no-new */
-const vue = new Vue({
-  components: { App },
-  router,
-  store,
-  ElementUI,
-  template: '<App/>'
-}).$mount('#app')
+const app = createApp(App)
+const pinia = createPinia()
 
-export default vue
+app.use(pinia)
+app.use(router)
+app.config.globalProperties.$message = ElMessage
+
+// 聊天记录统一由主进程写入 userData/data.db，渲染层不再写 localStorage
+app.mount('#app')
+
+export default app

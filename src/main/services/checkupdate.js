@@ -14,7 +14,7 @@ function Message (mainWindow, type, data) {
 export default {
   Update (mainWindow) {
     // 设置地址要和package中的一样
-    autoUpdater.setFeedURL('http://127.0.0.1:25565/')
+    autoUpdater.setFeedURL({ provider: 'generic', url: 'http://127.0.0.1:25565/' })
 
     // 当更新发生错误的时候触发。
     autoUpdater.on('error', (err) => {

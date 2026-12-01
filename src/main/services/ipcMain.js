@@ -6,6 +6,7 @@ import { getLanAddress } from './networkService'
 import Server from '../server/index'
 import Client from '../server/multicast'
 import { getShareDir } from '../server/server'
+import { listMessages } from './chatDb'
 import { winURL } from '../config/StaticPath'
 
 function randomId () {
@@ -71,6 +72,11 @@ export default {
       } catch (error) {
         sendErrorBox(error)
       }
+    })
+    // 渲染层启动时从数据库读取聊天记录
+    ipcMain.handle('chat-history', async () => {
+      const messages = await listMessages()
+      return { selfId: Client.getSenderId(), messages }
     })
     ipcMain.handle('share-file', async () => {
       try {

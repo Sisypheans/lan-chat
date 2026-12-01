@@ -9,6 +9,7 @@
 </template>
 
 <script>
+import { useChatStore } from '@/store'
 export default {
   data () {
     return {
@@ -18,7 +19,7 @@ export default {
   },
   methods: {
     change() {
-      this.$store.dispatch('search', this.search)
+      useChatStore().search(this.search)
     },
     del() {
       this.search = ''

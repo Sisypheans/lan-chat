@@ -1,34 +1,49 @@
-'use strict'
+import process from 'node:process'
+import { createRequire } from 'node:module'
+import { deleteAsync } from 'del'
+import chalk from 'chalk'
+import cfonts from 'cfonts'
+import Multispinner from 'multispinner'
+import webpack from 'webpack'
+
+const require = createRequire(import.meta.url)
+
 process.env.NODE_ENV = 'production'
-const { say } = require('cfonts')
-const chalk = require('chalk')
-const del = require('del')
-const webpack = require('webpack')
-const Multispinner = require('multispinner')
 
-
-const mainConfig = require('./webpack.main.config')
-const rendererConfig = require('./webpack.renderer.config')
+const mainConfig = require('./webpack.main.config.js')
+const rendererConfig = require('./webpack.renderer.config.js')
 
 const doneLog = chalk.bgGreen.white(' DONE ') + ' '
 const errorLog = chalk.bgRed.white(' ERROR ') + ' '
 const okayLog = chalk.bgBlue.white(' OKAY ') + ' '
 const isCI = process.env.CI || false
 
-if (process.env.BUILD_TARGET === 'clean') clean()
-else if (process.env.BUILD_TARGET === 'web') web()
-else build()
+// Keep build/icons (app icons) and the installer output out of the wipe list.
+const CLEAN_PATTERNS = [
+  'dist/electron/**',
+  'build/**',
+  '!build/icons',
+  '!build/icons/**'
+]
 
-function clean() {
-  del.sync(['dist/electron/*', 'build/*', '!build/icons', '!build/lib', '!build/lib/electron-build.*', '!build/icons/icon.*'])
+if (process.env.BUILD_TARGET === 'clean') {
+  await clean()
+} else if (process.env.BUILD_TARGET === 'web') {
+  web()
+} else {
+  build()
+}
+
+async function clean () {
+  await deleteAsync(CLEAN_PATTERNS, { force: true })
   console.log(`\n${doneLog}clear done`)
   process.exit()
 }
 
-function build() {
+async function build () {
   greeting()
 
-  del.sync(['dist/electron/*', 'build/*', '!build/icons', '!build/lib', '!build/lib/electron-build.*', '!build/icons/icon.*'])
+  await deleteAsync(CLEAN_PATTERNS, { force: true })
 
   const tasks = ['main', 'renderer']
   const m = new Multispinner(tasks, {
@@ -66,7 +81,7 @@ function build() {
   })
 }
 
-function pack(config) {
+function pack (config) {
   return new Promise((resolve, reject) => {
     config.mode = 'production'
     webpack(config, (err, stats) => {
@@ -94,8 +109,7 @@ function pack(config) {
   })
 }
 
-function web() {
-  del.sync(['dist/web/*', '!.gitkeep'])
+function web () {
   rendererConfig.mode = 'production'
   webpack(rendererConfig, (err, stats) => {
     if (err || stats.hasErrors()) console.log(err)
@@ -109,7 +123,7 @@ function web() {
   })
 }
 
-function greeting() {
+function greeting () {
   const cols = process.stdout.columns
   let text = ''
 
@@ -118,7 +132,7 @@ function greeting() {
   else text = false
 
   if (text && !isCI) {
-    say(text, {
+    cfonts.say(text, {
       colors: ['yellow'],
       font: 'simple3d',
       space: false

@@ -15,6 +15,11 @@ function onAppReady () {
   }
 }
 
+// 聊天界面不需要硬件加速；部分机器/虚拟机的 GPU 进程会让 Chromium 直接退出
+app.disableHardwareAcceleration()
+app.commandLine.appendSwitch('disable-gpu-compositing')
+app.commandLine.appendSwitch('disable-gpu-sandbox')
+
 app.isReady() ? onAppReady() : app.on('ready', onAppReady)
 // 解决9.x跨域异常问题
 app.commandLine.appendSwitch('disable-features', 'OutOfBlinkCors')

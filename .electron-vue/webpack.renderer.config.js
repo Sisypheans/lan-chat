@@ -1,10 +1,8 @@
 'use strict'
 
 const IsWeb = process.env.BUILD_TARGET === 'web'
-process.env.BABEL_ENV = IsWeb ? 'web' : 'renderer'
 
 const path = require('path')
-const { dependencies } = require('../package.json')
 const webpack = require('webpack')
 const config = require('../config')
 const { styleLoaders } = require('./utils')
@@ -12,71 +10,48 @@ const { styleLoaders } = require('./utils')
 const CopyWebpackPlugin = require('copy-webpack-plugin')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
 const HtmlWebpackPlugin = require('html-webpack-plugin')
-const { ESBuildMinifyPlugin } = require('esbuild-loader')
-// const ESLintPlugin = require('eslint-webpack-plugin');
+const { EsbuildPlugin } = require('esbuild-loader')
 const { VueLoaderPlugin } = require('vue-loader')
 
 function resolve(dir) {
   return path.join(__dirname, '..', dir)
 }
-/**
- * List of node_modules to include in webpack bundle
- *
- * Required for specific packages like Vue UI libraries
- * that provide pure *.vue files that need compiling
- * https://simulatedgreg.gitbooks.io/electron-vue/content/en/webpack-configurations.html#white-listing-externals
- */
-let whiteListedModules = IsWeb ? [] : ['vue', "element-ui"]
 
 let rendererConfig = {
   entry: IsWeb ? { web: path.join(__dirname, '../src/renderer/main.js') } : { renderer: resolve('src/renderer/main.js') },
-  // externals: IsWeb ? [] : [...Object.keys(dependencies || {}).filter(d => !whiteListedModules.includes(d))],
   module: {
     rules: [
       {
         test: /\.vue$/,
-        loader: "vue-loader",
-        options: {
-          babelParserPlugins: [
-            'jsx',
-            'classProperties',
-            'decorators-legacy'
-          ]
-        }
+        loader: 'vue-loader'
       },
       {
         test: /\.m?jsx?$/,
-        loader: 'babel-loader',
-      },
-      {
-        test: /\.html$/,
-        use: 'vue-html-loader'
-      },
-      {
-        test: /\.svg$/,
-        loader: 'url-loader',
-        include: [resolve('src/renderer/assets/fonts')],
+        loader: 'esbuild-loader',
         options: {
-          symbolId: 'icon-[name]'
+          // vue-loader clones this rule onto SFC blocks, whose resource path is
+          // still `*.vue`; pin the loader so esbuild does not infer it by extension.
+          loader: 'js',
+          target: 'es2022'
         }
       },
       {
-        test: /\.(png|jpe?g|gif)(\?.*)?$/,
-        type: "asset/resource",
+        test: /\.(png|jpe?g|gif|svg)(\?.*)?$/,
+        type: 'asset/resource',
         generator: {
           filename: 'imgs/[name]--[hash].[ext]'
         }
       },
       {
         test: /\.(mp4|webm|ogg|mp3|wav|flac|aac)(\?.*)?$/,
-        type: "asset/resource",
+        type: 'asset/resource',
         generator: {
           filename: 'media/[name]--[hash].[ext]'
         }
       },
       {
         test: /\.(woff2?|eot|ttf|otf)(\?.*)?$/,
-        type: "asset/resource",
+        type: 'asset/resource',
         generator: {
           filename: 'fonts/[name]--[hash].[ext]'
         }
@@ -84,8 +59,8 @@ let rendererConfig = {
     ]
   },
   node: {
-    __dirname: process.env.NODE_ENV !== 'production',
-    __filename: process.env.NODE_ENV !== 'production'
+    __dirname: false,
+    __filename: false
   },
   plugins: [
     new VueLoaderPlugin(),
@@ -93,7 +68,10 @@ let rendererConfig = {
     new webpack.DefinePlugin({
       'process.env.TERGET_ENV': JSON.stringify(config[process.env.TERGET_ENV]),
       'process.env': process.env.NODE_ENV === 'production' ? JSON.stringify(config.build.env) : JSON.stringify(config.dev.env),
-      'process.env.IS_WEB': IsWeb
+      'process.env.IS_WEB': IsWeb,
+      __VUE_OPTIONS_API__: JSON.stringify(true),
+      __VUE_PROD_DEVTOOLS__: JSON.stringify(false),
+      __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: JSON.stringify(false)
     }),
     new HtmlWebpackPlugin({
       filename: 'index.html',
@@ -118,8 +96,7 @@ let rendererConfig = {
         };
       },
       nodeModules: false
-    }),
-    new webpack.HotModuleReplacementPlugin(),
+    })
   ],
   output: {
     filename: '[name].js',
@@ -128,21 +105,25 @@ let rendererConfig = {
   resolve: {
     alias: {
       '@': resolve('src/renderer'),
-      'vue$': 'vue/dist/vue.esm.js'
+      'vue$': 'vue/dist/vue.esm-bundler.js'
     },
     extensions: ['.js', '.vue', '.json', '.css', '.node']
   },
-  target: IsWeb ? 'web' : 'electron-renderer'
+  target: IsWeb ? 'web' : 'electron-renderer',
+  performance: {
+    hints: false
+  }
 }
+
 // 将css相关得loader抽取出来
 rendererConfig.module.rules = rendererConfig.module.rules.concat(styleLoaders({ sourceMap: process.env.NODE_ENV !== 'production' ? config.dev.cssSourceMap : false, extract: IsWeb, minifyCss: process.env.NODE_ENV === 'production' }))
-IsWeb ? rendererConfig.module.rules.concat({ test: /\.ts$/, use: [{ loader: 'babel-loader', options: { cacheDirectory: true } }] }) : rendererConfig.module.rules.concat({ loader: 'esbuild-loader', options: { loader: 'jsx', } })
 
 /**
  * Adjust rendererConfig for development settings
  */
-if (process.env.NODE_ENV !== 'production' && !IsWeb) {
+if (process.env.NODE_ENV !== 'production') {
   rendererConfig.plugins.push(
+    new webpack.HotModuleReplacementPlugin(),
     new webpack.DefinePlugin({
       __lib: `"${path.join(__dirname, `../${config.DllFolder}`).replace(/\\/g, '\\\\')}"`
     })
@@ -161,25 +142,19 @@ if (process.env.NODE_ENV === 'production') {
           from: path.join(__dirname, '../static'),
           to: path.join(__dirname, '../dist/electron/static'),
           globOptions: {
-            ignore: ['.*']
+            ignore: ['**/.*']
           }
         }
       ]
     }),
     new webpack.DefinePlugin({
       'process.env.NODE_ENV': '"production"',
-    }),
-    new webpack.LoaderOptionsPlugin({
-      minimize: true
     })
   )
   rendererConfig.optimization = {
     minimizer: [
-      new ESBuildMinifyPlugin({
-        sourcemap: false,
-        minifyWhitespace: true,
-        minifyIdentifiers: true,
-        minifySyntax: true,
+      new EsbuildPlugin({
+        target: 'es2022',
         css: true
       })
     ]
@@ -209,8 +184,6 @@ if (process.env.NODE_ENV === 'production') {
   rendererConfig.optimization.runtimeChunk = { name: 'runtime' }
 } else {
   rendererConfig.devtool = 'eval-source-map'
-  // eslint
-  // rendererConfig.plugins.push(new ESLintPlugin(config.dev.ESLintoptions))
 }
 
 module.exports = rendererConfig

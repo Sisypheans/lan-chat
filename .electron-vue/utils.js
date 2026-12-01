@@ -3,19 +3,11 @@ const MiniCssPlugin = require('mini-css-extract-plugin');
 
 exports.cssLoaders = function (options) {
     options = options || {}
-    const esbuildCss = {
-        loader: 'esbuild-loader',
-        options: {
-            loader: 'css',
-            minify: options.minifyCss
-        }
-    }
 
     const cssLoader = {
         loader: 'css-loader',
         options: {
-            sourceMap: options.sourceMap,
-            esModule: false
+            sourceMap: options.sourceMap
         }
     }
 
@@ -26,9 +18,9 @@ exports.cssLoaders = function (options) {
         }
     }
 
-    // 这里就是生成loader和其对应的配置
+    // Loaders execute right to left: preprocessor -> postcss -> css-loader -> emit.
     function generateLoaders(loader, loaderOptions) {
-        const loaders = [cssLoader, postcssLoader, esbuildCss]
+        const loaders = [cssLoader, postcssLoader]
 
         if (loader) {
             loaders.push({
@@ -43,21 +35,23 @@ exports.cssLoaders = function (options) {
         // 这一项在生产环境时，是默认开启的
         if (options.extract) {
             return [MiniCssPlugin.loader].concat(loaders)
-        } else {
-            // 如果不开启则让vue-style-loader来处理
-            return ['vue-style-loader'].concat(loaders)
+        }
+        return ['style-loader'].concat(loaders)
+    }
+
+    const compression = {
+        sassOptions: {
+            style: options.minifyCss ? 'compressed' : 'expanded'
         }
     }
 
-    // https://vue-loader.vuejs.org/en/configurations/extract-css.html
     return {
         css: generateLoaders(),
         postcss: generateLoaders(),
-        less: generateLoaders('less'),
-        sass: generateLoaders('sass', { indentedSyntax: true }),
-        scss: generateLoaders('sass'),
-        stylus: generateLoaders('stylus'),
-        styl: generateLoaders('stylus')
+        sass: generateLoaders('sass', { sassOptions: Object.assign({ indentedSyntax: true }, compression.sassOptions) }),
+        scss: generateLoaders('sass', compression),
+        stylus: generateLoaders('stylus', { stylusOptions: { compress: options.minifyCss } }),
+        styl: generateLoaders('stylus', { stylusOptions: { compress: options.minifyCss } })
     }
 }
 

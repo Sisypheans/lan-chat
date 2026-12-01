@@ -1,17 +1,13 @@
 /* eslint-disable no-console */
 import config from '@config'
 import { getLanAddress } from '../../services/networkService'
+import { saveMessage } from '../../services/chatDb'
 import path from 'path'
 import fs from 'fs'
 import crypto from 'crypto'
 import { app } from 'electron'
 const dgram = require('dgram')
 var client = dgram.createSocket('udp4')
-var NeDB = require('nedb')
-var db = new NeDB({
-  filename: './data.db',
-  autoload: true,
-})
 
 const seen = new Set()
 const SEEN_LIMIT = 500
@@ -83,9 +79,7 @@ client.on('message', (msg, rinfo) => {
 
   console.log(`receive message from ${rinfo.address}: ${msg}`)
 
-  db.insert(data, (err, doc) => {
-    if (err) console.log('insert failed:', err)
-  })
+  saveMessage(data)
 
   if (global.wc && !global.wc.isDestroyed()) {
     global.wc.send('receive-msg', data)
@@ -112,9 +106,7 @@ export default {
       data.file = payload.file
     }
     console.log('send message: ' + JSON.stringify(data))
-    db.insert(data, (err, doc) => {
-      if (err) console.log('insert failed:', err)
-    })
+    saveMessage(data)
     client.send(JSON.stringify(data), config.multicastPort, config.multicastIp)
   },
 }

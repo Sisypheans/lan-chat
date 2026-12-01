@@ -25,7 +25,7 @@
         <div class="wxid">
           <span>微信号</span>{{selectedFriend.wxid}}</div>
       </div>
-      <div class="send" @click="send">
+      <div class="send" @click="onSend">
         <span>发消息</span>
       </div>
     </div>
@@ -33,18 +33,19 @@
 </template>
 
 <script>
-import router from '../../router'
-import { mapGetters } from 'vuex'
+import { mapState, mapActions } from 'pinia'
+import { useChatStore } from '@/store'
 export default {
   computed: {
-    ...mapGetters([
+    ...mapState(useChatStore, [
       'selectedFriend'
     ])
   },
   methods: {
-    send() {
-      this.$store.dispatch('send')
-      this.$store.dispatch('search', '')
+    ...mapActions(useChatStore, ['send', 'search']),
+    onSend() {
+      this.send()
+      this.search('')
     }
   }
 }

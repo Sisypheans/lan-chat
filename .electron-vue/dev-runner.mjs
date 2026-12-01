@@ -1,24 +1,27 @@
-'use strict'
+import process from 'node:process'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import chalk from 'chalk'
+import cfonts from 'cfonts'
+import electron from 'electron'
+import Portfinder from 'portfinder'
+import webpack from 'webpack'
+import WebpackDevServer from 'webpack-dev-server'
+
+const require = createRequire(import.meta.url)
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 process.env.NODE_ENV = 'development'
 
-const chalk = require('chalk')
-const electron = require('electron')
-const path = require('path')
-const { say } = require('cfonts')
-const { spawn } = require('child_process')
 const config = require('../config')
-const webpack = require('webpack')
-const WebpackDevServer = require('webpack-dev-server')
-const webpackHotMiddleware = require('webpack-hot-middleware')
-const Portfinder = require("portfinder")
-
-const mainConfig = require('./webpack.main.config')
-const rendererConfig = require('./webpack.renderer.config')
+const mainConfig = require('./webpack.main.config.js')
+const rendererConfig = require('./webpack.renderer.config.js')
 
 let electronProcess = null
 let manualRestart = false
-let hotMiddleware
+let devServer = null
 
 function logStats(proc, data) {
   let log = ''
@@ -63,55 +66,36 @@ function removeJunk(chunk) {
   return chunk;
 }
 
-function startRenderer() {
-  return new Promise((resolve, reject) => {
-    rendererConfig.mode = 'development'
-    Portfinder.basePort = config.dev.port || 9080
-    Portfinder.getPort((err, port) => {
-      if (err) {
-        reject("PortError:" + err)
-      } else {
-        WebpackDevServer.addDevServerEntrypoints(rendererConfig, {});
-        const compiler = webpack(rendererConfig)
-        hotMiddleware = webpackHotMiddleware(compiler, {
-          log: false,
-          heartbeat: 2500
-        })
+async function startRenderer() {
+  rendererConfig.mode = 'development'
+  const port = await Portfinder.getPortPromise({ port: config.dev.port || 9080 })
+  const compiler = webpack(rendererConfig)
 
-        compiler.hooks.afterEmit.tap('afterEmit', () => {
-          hotMiddleware.publish({
-            action: 'reload'
-          })
-        })
-
-        compiler.hooks.done.tap('done', stats => {
-          logStats('Renderer', stats)
-        })
-
-        const server = new WebpackDevServer(
-          compiler, {
-          contentBase: path.join(__dirname, '../'),
-          quiet: true,
-          stats: {
-            colors: true,
-
-          },
-          before(app, ctx) {
-            app.use(hotMiddleware)
-            ctx.middleware.waitUntilValid(() => {
-              resolve()
-            })
-          }
-        }
-        )
-
-        process.env.PORT = port
-        server.listen(port)
-
-      }
-    })
-
+  compiler.hooks.done.tap('done', stats => {
+    logStats('Renderer', stats)
   })
+
+  devServer = new WebpackDevServer({
+    port,
+    hot: true,
+    static: {
+      directory: path.join(__dirname, '../')
+    },
+    devMiddleware: {
+      publicPath: '/'
+    },
+    client: {
+      logging: 'none',
+      overlay: {
+        errors: true,
+        warnings: false
+      }
+    }
+  }, compiler)
+
+  await devServer.start()
+
+  process.env.PORT = port
 }
 
 function startMain() {
@@ -121,9 +105,6 @@ function startMain() {
 
     compiler.hooks.watchRun.tapAsync('watch-run', (compilation, done) => {
       logStats(`${config.dev.chineseLog ? '主进程' : 'Main'}`, chalk.white.bold(`${config.dev.chineseLog ? '正在处理资源文件...' : 'compiling...'}`))
-      hotMiddleware.publish({
-        action: 'compiling'
-      })
       done()
     })
 
@@ -158,13 +139,13 @@ function startElectron() {
   ]
 
   // detect yarn or npm and process commandline args accordingly
-  if (process.env.npm_execpath.endsWith('yarn.js')) {
+  if (process.env.npm_execpath && process.env.npm_execpath.endsWith('yarn.js')) {
     args = args.concat(process.argv.slice(3))
-  } else if (process.env.npm_execpath.endsWith('npm-cli.js')) {
+  } else if (process.env.npm_execpath && process.env.npm_execpath.endsWith('npm-cli.js')) {
     args = args.concat(process.argv.slice(2))
   }
 
-  electronProcess = spawn(electron, args)
+  electronProcess = spawn(electron, args, { env: process.env })
 
   electronProcess.stdout.on('data', data => {
     electronLog(removeJunk(data), 'blue')
@@ -207,7 +188,7 @@ function greeting() {
   else text = false
 
   if (text) {
-    say(text, {
+    cfonts.say(text, {
       colors: ['yellow'],
       font: 'simple3d',
       space: false
@@ -222,7 +203,7 @@ async function init() {
   try {
     await startRenderer()
     await startMain()
-    await startElectron()
+    startElectron()
   } catch (error) {
     console.error(error)
   }

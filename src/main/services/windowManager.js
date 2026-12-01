@@ -20,15 +20,15 @@ function createMainWindow () {
     minWidth: 1000,
     show: false,
     frame: config.IsUseSysTitle,
-    titleBarStyle: 'hidden',
+    // Electron 45 在 Windows 上会真正隐藏标题栏，导致窗口按钮和菜单栏一起消失；
+    // 用系统标题时显式指定 default，标题栏与菜单（退出 / 快速重启 / 关于）才会保留
+    titleBarStyle: config.IsUseSysTitle ? 'default' : 'hidden',
     webPreferences: {
       contextIsolation: false,
       nodeIntegration: true,
       webSecurity: false,
       // 如果是开发模式可以使用devTools
       devTools: process.env.NODE_ENV === 'development',
-      enableRemoteModule: true,
-      // devTools: true,
       // 在macos中启用橡皮动画
       scrollBounce: process.platform === 'darwin'
     }

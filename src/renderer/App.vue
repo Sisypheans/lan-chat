@@ -1,5 +1,5 @@
 <template>
-  <div id="app" @click="m_show(false)">
+  <div class="app" @click="store.m_show(false)">
     <div class="main">
       <router-view></router-view>
     </div>
@@ -7,23 +7,30 @@
 </template>
 
 <script>
-import { mapActions } from "vuex";
+import { useChatStore } from "./store";
 export default {
-  created() {
-    this.$store.dispatch("initData");
-  },
-  methods: {
-    ...mapActions(["m_show"]),
+  setup() {
+    const store = useChatStore();
+    store.initData();
+    return { store };
   },
 };
 </script>
 
 <style lang="css">
+  /* 挂载容器（index.ejs 里的 #app）；应用根节点用 .app，避免 Vue 3 mount 后出现嵌套的 #app */
   #app {
+    height: 100%;
+  }
+
+  .app {
     display: flex;
+    box-sizing: border-box;
     border-radius: 50px;
     height :100%;
-    margin: 20px auto;
+    /* 用内边距做出上下留白，避免 height:100% + margin 带来的溢出 */
+    margin: 0 auto;
+    padding: 20px 0;
     background-color: #fff;
   }
 

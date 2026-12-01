@@ -37,7 +37,8 @@
 </template>
 
 <script>
-import { mapGetters, mapState } from "vuex";
+import { mapActions, mapState } from "pinia";
+import { useChatStore } from "@/store";
 import { ipcRenderer } from "electron";
 export default {
   data() {
@@ -50,17 +51,21 @@ export default {
   },
   created() {
     ipcRenderer.on("receive-msg", (event, arg) => {
-      this.$store.dispatch("receiveMessage", arg);
+      this.receiveMessage(arg);
       if (this.$route.path !== "/chat") {
         this.$router.push({ path: "/chat" });
       }
     });
   },
   computed: {
-    ...mapState(["selectId"]),
-    ...mapGetters(["selectedChat"]),
+    ...mapState(useChatStore, ["selectId", "selectedChat"]),
   },
   methods: {
+    ...mapActions(useChatStore, [
+      "receiveMessage",
+      "sendFileMessage",
+      "sendMessage",
+    ]),
     // 按回车发送信息
     onKeyup(e) {
       if (e.keyCode === 13) {
@@ -70,7 +75,7 @@ export default {
     async sendFile() {
       const files = await ipcRenderer.invoke("share-file");
       if (files && files.length) {
-        this.$store.dispatch("sendFileMessage", files);
+        this.sendFileMessage(files);
       }
     },
     async cleanShare() {
@@ -93,7 +98,7 @@ export default {
           self: true,
           content: this.content,
         };
-        this.$store.dispatch("sendMessage", msg);
+        this.sendMessage(msg);
 
         ipcRenderer.invoke("send-msg", this.content).then((res) => {
           if (res) {
@@ -140,7 +145,8 @@ export default {
   position: relative;
   height: 30%;
   box-sizing: border-box;
-  padding: 12px 20px 40px;
+  /* 底部留白由 .app 的 padding 负责，这里不再补 40px */
+  padding: 12px 20px 0;
   background: #fff;
 
   .composer {
@@ -244,7 +250,7 @@ export default {
       transition: all 1s;
     }
 
-    &.appear-enter, &.appear-leave-active {
+    &.appear-enter-from, &.appear-leave-to {
       opacity: 0;
     }
 

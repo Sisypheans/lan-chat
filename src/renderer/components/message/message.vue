@@ -4,7 +4,7 @@
       <ul v-if="selectedChat">
         <li v-for="(item, index) in selectedChat.messages" class="message-item">
           <div class="time" v-if="showTime(index)">
-            <span>{{item.senderId ? item.senderId.slice(0, 8) + ' · ' : ''}}{{item.date | time}}</span>
+            <span>{{item.senderId ? item.senderId.slice(0, 8) + ' · ' : ''}}{{ time(item.date) }}</span>
           </div>
           <div class="message-main" :class="{ self: item.self }"> <!--判断是否是自己-->
             <img class="avatar" width="36" height="36" :src="item.self ? user.img : selectedChat.user.img" />
@@ -12,7 +12,7 @@
               <div class="text" v-if="!item.file" v-html="replaceFace(item.content)"></div>
               <div class="file-card" v-else @click="download(item.file)">
                 <div class="file-name">{{item.file.name}}</div>
-                <div class="file-size">{{item.file.size | size}} · 点击下载</div>
+                <div class="file-size">{{ size(item.file.size) }} · 点击下载</div>
               </div>
             </div>
           </div>
@@ -23,18 +23,16 @@
 </template>
 
 <script>
-  import { mapGetters, mapState } from 'vuex'
+  import { mapState } from 'pinia'
+  import { useChatStore } from '@/store'
   import { ipcRenderer } from 'electron'
 
   export default {
     computed: {
-      ...mapGetters([
+      ...mapState(useChatStore, [
         'selectedChat',
-        'messages'
-      ]),
-      ...mapState([
-        'user',
-        'emojis'
+        'messages',
+        'user'
       ])
     },
     mounted() {
@@ -68,17 +66,8 @@
       //  在发送信息之后，将输入的内容中属于表情的部分替换成emoji图片标签
       //  再经过v-html 渲染成真正的图片
       replaceFace(con) {
-        // if (con.includes('/:')) {
-        //   var emojis = this.emojis;
-        //   for (var i = 0; i < emojis.length; i++) {
-        //     con = con.replace(emojis[i].reg, '<img src="static/emoji/' + emojis[i].file + '"  alt="" style="vertical-align: middle; width: 24px; height: 24px" />');
-        //   }
-        //   return con;
-        // }
         return con;
-      }
-    },
-    filters: {
+      },
       size(bytes) {
         if (!bytes && bytes !== 0) return ''
         if (bytes < 1024) return bytes + ' B'
