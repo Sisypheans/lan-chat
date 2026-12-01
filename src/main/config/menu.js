@@ -2,10 +2,16 @@
 const { dialog } = require('electron')
 const os = require('os')
 const version = require('../../../package.json').version
+import clearChat from '../services/clearChat'
 const menu = [
   {
     label: '设置',
     submenu: [{
+      label: '清空聊天',
+      click: function () {
+        clearChat().catch((error) => console.log('clear chat failed:', error))
+      }
+    }, {
       label: '快速重启',
       accelerator: 'F5',
       role: 'reload'

@@ -7,11 +7,28 @@
 </template>
 
 <script>
+import { onMounted, onUnmounted } from "vue";
+import { ipcRenderer } from "electron";
+import { ElMessage } from "element-plus";
 import { useChatStore } from "./store";
 export default {
   setup() {
     const store = useChatStore();
     store.initData();
+    // 菜单「清空聊天」执行完由主进程通知：重新读一遍库，界面与数据保持一致
+    const onCleared = (event, data) => {
+      store.initData();
+      const messages = data && typeof data.messages === "number" ? data.messages : 0;
+      const files = data && typeof data.files === "number" ? data.files : 0;
+      ElMessage({
+        type: "success",
+        message: `已清空 ${messages} 条消息、${files} 个共享文件`,
+        duration: 4000,
+        showClose: true,
+      });
+    };
+    onMounted(() => ipcRenderer.on("chat-cleared", onCleared));
+    onUnmounted(() => ipcRenderer.removeListener("chat-cleared", onCleared));
     return { store };
   },
 };

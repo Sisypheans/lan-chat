@@ -1,12 +1,14 @@
-import { ipcMain, dialog, BrowserWindow } from 'electron'
+import { ipcMain, dialog, shell, BrowserWindow } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import { getLanAddress } from './networkService'
 import Server from '../server/index'
 import Client from '../server/multicast'
 import { getShareDir } from '../server/server'
-import { listMessages } from './chatDb'
+import { listMessages, findDownloadPath, clearDownloadPath } from './chatDb'
+import { getSetting, setSetting } from './settings'
+import { pushSavePath } from './downloadQueue'
+import { getDefaultSaveDir } from './fileUtils'
 import { winURL } from '../config/StaticPath'
 
 function randomId () {
@@ -89,8 +91,6 @@ export default {
         }
         const port = global.fileServerPort
         if (!port) throw new Error('内置文件服务尚未启动，请稍后再试。')
-        const host = getLanAddress()
-        if (!host) throw new Error('未找到可用的局域网网卡，请检查网络连接后重试。')
         const shareDir = getShareDir()
         const files = []
         for (const source of result.filePaths) {
@@ -98,9 +98,10 @@ export default {
           const name = path.basename(source)
           const size = fs.statSync(source).size
           fs.copyFileSync(source, path.join(shareDir, id))
-          const url = `http://${host}:${port}/share/${id}?name=${encodeURIComponent(name)}`
-          files.push({ id, name, size, url })
-          Client.sendMsg({ type: 'file', file: { id, name, size, url } })
+          // 只发文件标识，不发地址：地址在点下载那一刻现问，发送方换 IP / 换端口都不影响
+          const meta = { id, name, size }
+          files.push({ ...meta })
+          Client.sendMsg({ type: 'file', file: meta })
         }
         return files
       } catch (error) {
@@ -123,6 +124,58 @@ export default {
       } catch (error) {
         sendErrorBox(error)
         return 0
+      }
+    })
+    // 自己发的文件：本机共享目录里就是那份副本，直接在资源管理器里定位，不再复制一份到下载目录
+    ipcMain.handle('reveal-file', (event, arg) => {
+      const safeId = path.basename(String((arg && arg.fileId) || ''))
+      if (!safeId) return { ok: false, message: '文件信息不完整，无法定位' }
+      const target = path.join(getShareDir(), safeId)
+      if (!fs.existsSync(target)) {
+        return { ok: false, message: '本地共享副本已不存在，可能已被「清理共享」删除' }
+      }
+      shell.showItemInFolder(target)
+      return { ok: true }
+    })
+    // 下载别人共享的文件：下过且文件还在就直接定位；否则先确认对方在线，再让用户选保存位置
+    ipcMain.handle('download-file', async (event, arg) => {
+      const { senderId, fileId, name } = arg || {}
+      const safeId = path.basename(String(fileId || ''))
+      const safeName = path.basename(String(name || safeId))
+      try {
+        if (!safeId) return { ok: false, message: '文件信息不完整，无法下载' }
+        // 之前下过且文件还在：直接定位，不再问地址、不再弹保存框
+        // 文件是否存在只在点击这一刻检查，启动读库时不做文件系统探测
+        const recorded = await findDownloadPath(safeId)
+        if (recorded && fs.existsSync(recorded)) {
+          shell.showItemInFolder(recorded)
+          return { ok: true, opened: true }
+        }
+        // 记录还在但文件被移动/删除：清掉这条记录，走正常下载，并让界面去掉「已保存」标记
+        const recordCleared = !!recorded
+        if (recordCleared) await clearDownloadPath(safeId)
+        const offer = await Client.requestFile(senderId, safeId)
+        if (!offer) {
+          return { ok: false, message: '对方不在线或文件已被清理，暂时无法下载', recordCleared }
+        }
+        // 默认目录沿用上次选择的位置；记住的目录被删、或系统取不到「下载」目录，就逐级退让
+        const remembered = getSetting('lastSaveDir', '')
+        const defaultDir = remembered && fs.existsSync(remembered) ? remembered : getDefaultSaveDir()
+        const dialogOptions = { title: '保存文件' }
+        // 一个可用目录都没有时不写 defaultPath，让系统保存框用它自己的默认位置，而不是在这里报错
+        if (defaultDir) dialogOptions.defaultPath = path.join(defaultDir, safeName)
+        const picked = await dialog.showSaveDialog(mainWindow, dialogOptions)
+        // 用户取消：不发请求、不下载，也不改上次目录
+        if (picked.canceled || !picked.filePath) return null
+        setSetting('lastSaveDir', path.dirname(picked.filePath))
+        pushSavePath(picked.filePath, safeId)
+        const url = `http://${offer.address}:${offer.port}/share/${encodeURIComponent(safeId)}?name=${encodeURIComponent(safeName)}`
+        mainWindow.webContents.downloadURL(url)
+        // 开始下载不单独提示，完成时由 download-done 告知落地路径
+        return { ok: true, recordCleared }
+      } catch (error) {
+        sendErrorBox(error)
+        return { ok: false, message: error.message }
       }
     })
     // ipcMain.on('receive-msg', (event) => {

@@ -172,7 +172,9 @@ export const useChatStore = defineStore('chat', {
           date: new Date(doc.ctime || Date.now()),
           self: doc.senderId === selfId,
           senderId: doc.senderId,
-          file: doc.file || null
+          file: doc.file || null,
+          // 与消息同一条记录：一次 chat-history 就把「下到哪了」一起读回来
+          downloadPath: doc.downloadPath || ''
         }))
       } catch (error) {
         console.log('load chat history failed', error)
